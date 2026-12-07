@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeImage, Notification, screen, shell, Tray, Menu } from 'electron'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import trayIcon from '../../resources/trayTemplate@2x.png?asset'
 import type { Api, Connection, NewConnection } from '@shared/types'
 import * as actions from './actions'
 import { complete } from './ai'
@@ -107,7 +108,7 @@ function refreshTray(): void {
   if (f) {
     const m = Math.floor((Date.now() - f.startedAt) / 60_000)
     tray.setTitle(` ${f.issueKey} ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`)
-  } else tray.setTitle(' Docket')
+  } else tray.setTitle('')
   tray.setContextMenu(Menu.buildFromTemplate([
     ...(f ? [{ label: `${f.issueKey} ${f.title}`.slice(0, 60), enabled: false }, { label: 'Stop focus and log time', click: () => actions.stopFocus(true) }, { label: 'Stop without logging', click: () => actions.stopFocus(false) }, { type: 'separator' as const }] : []),
     { label: 'Capture', accelerator: getSettings().captureHotkey || undefined, click: toggleCapture },
@@ -281,7 +282,11 @@ else {
     createMain()
     createCapture()
     if (!process.env.DOCKET_SHOT) {
-      tray = new Tray(nativeImage.createEmpty())
+      // The file is the @2x bitmap; declare its scale so macOS draws it at 18pt and tints it for light and dark menu bars.
+      const icon = nativeImage.createEmpty()
+      icon.addRepresentation({ scaleFactor: 2, buffer: readFileSync(trayIcon) })
+      icon.setTemplateImage(true)
+      tray = new Tray(icon)
       refreshTray()
       registerHotkey()
       setInterval(() => tick().catch(() => {}), 20_000)
