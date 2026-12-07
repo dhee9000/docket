@@ -83,7 +83,8 @@ a { color: var(--canary); text-underline-offset: 3px; }
   background: var(--carbon-deep); border-right: 1px solid var(--line-soft); -webkit-app-region: drag; overflow-y: auto;
 }
 .sidebar nav, .sidebar button { -webkit-app-region: no-drag; }
-.brand { padding: 50px 8px 14px; font-weight: 800; font-stretch: 118%; font-size: 19px; letter-spacing: -0.01em; }
+.brand svg { width: 24px; height: 24px; flex: none; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 50px 6px 14px; font-weight: 800; font-stretch: 118%; font-size: 19px; letter-spacing: -0.01em; }
 .side-head { font-size: 12px; font-weight: 600; color: var(--faint); padding: 16px 8px 4px; }
 .side-empty { color: var(--faint); font-size: 12.5px; padding: 4px 8px; }
 .sidebar nav { display: flex; flex-direction: column; gap: 1px; }

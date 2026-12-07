@@ -1,0 +1,93 @@
+name: Release
+
+# main only ever receives release/* and hotfix/* merges, so every push to main
+# is a release: build it, tag it, publish it, then offer the changes back to develop.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      skip: ${{ steps.version.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::v$version is already tagged, so there is nothing to release."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.skip == 'false'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build installers
+        if: steps.version.outputs.skip == 'false'
+        run: |
+          npm ci
+          npm run release
+
+      - name: Tag and publish
+        if: steps.version.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/*.dmg dist/*.zip \
+            --target "$GITHUB_SHA" --title "Docket $VERSION" --generate-notes
+
+  back-merge:
+    name: Offer main back to develop
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Open the pull request if develop is missing commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          if ! git rev-parse -q --verify origin/develop >/dev/null; then
+            echo "There is no develop branch to merge back into."; exit 0
+          fi
+          missing=$(git rev-list --count origin/develop..origin/main)
+          if [ "$missing" -eq 0 ]; then
+            echo "develop already has everything on main."; exit 0
+          fi
+          if [ -n "$(gh pr list --base develop --head main --state open --json number --jq '.[].number')" ]; then
+            echo "A back-merge pull request is already open."; exit 0
+          fi
+          gh pr create --base develop --head main \
+            --title "Merge main back into develop after v$VERSION" \
+            --body "Brings the v$VERSION release commits (version bump, any hotfix) back to develop. Merge with a merge commit, not a squash, so the two branches keep a shared history."

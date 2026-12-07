@@ -10,19 +10,39 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "dist": "electron-vite build && electron-builder --mac --dir"
+    "dist": "electron-vite build && electron-builder --mac --dir",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "icons": "electron scripts/make-icons.mjs",
+    "release": "electron-vite build && electron-builder --mac --publish never"
   },
   "build": {
     "appId": "dev.docket.app",
     "productName": "Docket",
     "files": [
-      "out/**/*"
+      "out/**/*",
+      "resources/**/*"
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "target": "dir",
-      "identity": null
-    }
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "artifactName": "Docket-${version}-${arch}.${ext}"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -42,5 +62,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
-  }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "UNLICENSED"
 }
