@@ -27,6 +27,12 @@ export interface Board {
   projectKey?: string
 }
 
+/** One page of a board list. `more` means the tracker has boards beyond these; search by name to reach them. */
+export interface BoardList {
+  boards: Board[]
+  more: boolean
+}
+
 export interface Column {
   id: string
   name: string
@@ -217,7 +223,10 @@ export interface Api {
   getSettings(): Settings
   addConnection(c: NewConnection): Connection
   removeConnection(id: string): Settings
-  listBoards(connectionId: string): Board[]
+  /** `query` is a name to search for, or a pasted link to one board. */
+  listBoards(connectionId: string, query?: string): BoardList
+  /** Finds the board a pasted link points at, pins it if it isn't already, and says where it sits. */
+  openBoardLink(url: string): { settings: Settings; index: number }
   setPinnedBoards(boards: Board[]): Settings
   loadBoard(connectionId: string, boardId: string): BoardData
   myIssues(): Issue[]

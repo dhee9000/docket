@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { parseBoardLink } from '@shared/links'
 import type { Category, Issue, Template } from '@shared/types'
 import { useStore } from '../store'
 import { api, fmtMinutes, parseDuration } from '../util'
@@ -27,6 +28,9 @@ function Palette() {
   const items = useMemo(() => {
     const out: { label: string; hint?: string; run(): void }[] = []
     const text = q.trim()
+    // A pasted board link means one thing; don't bury it under fuzzy matches.
+    const link = parseBoardLink(text)
+    if (link) return [{ label: `Open this ${link.provider === 'trello' ? 'Trello' : 'Jira'} board`, hint: '↵', run: () => { s.openBoardLink(text) } }]
     if (current) {
       out.push({ label: `Focus on ${current.key}`, hint: 'f', run: () => s.toggleFocus(current) })
       out.push({ label: `Log time on ${current.key}`, hint: 't', run: () => s.setOverlay({ kind: 'log', issue: current }) })
@@ -55,7 +59,7 @@ function Palette() {
 
   return (
     <Modal label="Commands" className="palette">
-      <input autoFocus placeholder="Search issues, run a command, or ask for an update in plain words" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false}
+      <input autoFocus placeholder="Search, run a command, paste a board link, or ask for an update" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, items.length - 1)) }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)) }

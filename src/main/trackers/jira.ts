@@ -1,4 +1,4 @@
-import type { Board, BoardData, Category, Column, Connection, Issue, IssueDetail, IssueDraft, Sprint, User } from '@shared/types'
+import type { Board, BoardData, BoardList, Category, Column, Connection, Issue, IssueDetail, IssueDraft, Sprint, User } from '@shared/types'
 import { fromAdf, toAdf } from './adf'
 import { http, TrackerError, type Tracker } from './tracker'
 
@@ -40,14 +40,24 @@ export class JiraTracker implements Tracker {
     return (this.meCache = { id: m.accountId, name: m.displayName, avatar: m.avatarUrls?.['48x48'] })
   }
 
-  async listBoards(): Promise<Board[]> {
-    const out: Board[] = []
-    for (let start = 0; start < 500; start += 50) {
-      const page = await this.req<any>(`/rest/agile/1.0/board?maxResults=50&startAt=${start}`)
-      for (const b of page.values ?? []) out.push(this.toBoard(b))
-      if (page.isLast || !(page.values ?? []).length) break
+  // A large site has thousands of boards, so list the first few hundred and let Jira search the rest by name.
+  async listBoards(query?: string): Promise<BoardList> {
+    const boards: Board[] = []
+    const name = query ? `&name=${encodeURIComponent(query)}` : ''
+    let start = 0
+    for (;;) {
+      const page = await this.req<any>(`/rest/agile/1.0/board?maxResults=50&startAt=${start}${name}`)
+      const values: any[] = page.values ?? []
+      for (const b of values) boards.push(this.toBoard(b))
+      // Jira may return fewer than asked for, so step by what actually came back.
+      start += values.length
+      if (page.isLast || !values.length) return { boards, more: false }
+      if (boards.length >= 300) return { boards, more: true }
     }
-    return out
+  }
+
+  async getBoard(boardId: string): Promise<Board> {
+    return this.toBoard(await this.req<any>(`/rest/agile/1.0/board/${encodeURIComponent(boardId)}`))
   }
 
   private toBoard(b: any): Board {
@@ -133,10 +143,13 @@ export class JiraTracker implements Tracker {
     // Boards without a sprint would otherwise return years of finished work.
     const jql = m.sprint ? '' : `&jql=${encodeURIComponent('statusCategory != Done OR updated >= -14d ORDER BY updated DESC')}`
     const issues: Issue[] = []
-    for (let start = 0; start < 400; start += 100) {
+    for (let start = 0; start < 400; ) {
       const page = await this.req<any>(`${path}?maxResults=100&startAt=${start}&fields=${this.fields(m)}${jql}`)
-      for (const i of page.issues ?? []) issues.push(this.toIssue(i, m))
-      if (start + 100 >= (page.total ?? 0) || !(page.issues ?? []).length) break
+      const got: any[] = page.issues ?? []
+      for (const i of got) issues.push(this.toIssue(i, m))
+      // Jira may return fewer than asked for, so step by what actually came back.
+      start += got.length
+      if (!got.length || start >= (page.total ?? 0)) break
     }
     return {
       board: m.board,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AiProvider, Board, Connection, ProviderKind } from '@shared/types'
+import type { AiProvider, Board, BoardList, Connection, ProviderKind } from '@shared/types'
 import { useStore } from '../store'
 import { api } from '../util'
 
@@ -58,28 +58,38 @@ function AddConnection({ onAdded }: { onAdded(c: Connection): void }) {
 
 function BoardPicker({ conn }: { conn: Connection }) {
   const { settings, setSettings } = useStore()
-  const [boards, setBoards] = useState<Board[] | null>(null)
+  const [list, setList] = useState<BoardList | null>(null)
   const [error, setError] = useState('')
   const [q, setQ] = useState('')
-  useEffect(() => { api.call('listBoards', conn.id).then(setBoards).catch((e) => setError(e.message)) }, [conn.id])
+  // The tracker does the searching, so boards beyond the first page are still reachable.
+  useEffect(() => {
+    let stale = false
+    const timer = setTimeout(() => {
+      api.call('listBoards', conn.id, q.trim() || undefined)
+        .then((l) => { if (!stale) { setList(l); setError('') } })
+        .catch((e) => { if (!stale) { setList({ boards: [], more: false }); setError(e.message) } })
+    }, q ? 250 : 0)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [conn.id, q])
   const pinned = settings?.boards ?? []
   const isPinned = (b: Board) => pinned.some((p) => p.id === b.id && p.connectionId === b.connectionId)
   const toggle = async (b: Board) => setSettings(await api.call('setPinnedBoards', isPinned(b) ? pinned.filter((p) => !(p.id === b.id && p.connectionId === b.connectionId)) : [...pinned, b]))
-  const shown = (boards ?? []).filter((b) => b.name.toLowerCase().includes(q.toLowerCase()))
+  const boards = list?.boards ?? []
   return (
     <div className="picker">
+      <input placeholder="Find a board by name, or paste its link" value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} />
       {error && <p className="form-error">{error}</p>}
-      {!boards && !error && <p className="muted">Loading boards…</p>}
-      {boards && boards.length > 8 && <input placeholder="Find a board" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {!list && !error && <p className="muted">Loading boards…</p>}
       <ul>
-        {shown.map((b) => (
+        {boards.map((b) => (
           <li key={b.id}>
             <label className="check"><input type="checkbox" checked={isPinned(b)} onChange={() => toggle(b)} />{b.name}</label>
             <span className="hint">{b.kind === 'trello' ? 'Trello board' : `${b.kind}${b.projectKey ? `, ${b.projectKey}` : ''}`}</span>
           </li>
         ))}
       </ul>
-      {boards && !boards.length && <p className="muted">This account can't see any boards.</p>}
+      {list?.more && <p className="muted">Showing the first {boards.length}. Type a name or paste a board link to reach the rest.</p>}
+      {list && !boards.length && !error && <p className="muted">{q.trim() ? 'No board matches that. Try pasting its link from the browser.' : "This account can't see any boards."}</p>}
     </div>
   )
 }

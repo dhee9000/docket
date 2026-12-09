@@ -1,4 +1,4 @@
-import type { Board, BoardData, Category, Column, Connection, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
+import type { Board, BoardData, BoardList, Category, Column, Connection, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
 import { formatMinutes, http, TrackerError, type Tracker } from './tracker'
 
 // Trello has no workflow states, so a list's category is read from its name
@@ -30,9 +30,17 @@ export class TrelloTracker implements Tracker {
     return (this.meCache = { id: m.id, name: m.fullName || m.username, avatar: m.avatarUrl ? `${m.avatarUrl}/50.png` : undefined })
   }
 
-  async listBoards(): Promise<Board[]> {
-    const boards = await this.req<any[]>('/members/me/boards', 'GET', { filter: 'open', fields: 'name' })
-    return boards.map((b) => ({ id: b.id, connectionId: this.conn.id, provider: 'trello' as const, name: b.name, kind: 'trello' as const }))
+  private toBoard = (b: any): Board => ({ id: b.id, connectionId: this.conn.id, provider: 'trello', name: b.name, kind: 'trello' })
+
+  async listBoards(query?: string): Promise<BoardList> {
+    const all = await this.req<any[]>('/members/me/boards', 'GET', { filter: 'open', fields: 'name' })
+    const q = (query ?? '').toLowerCase()
+    return { boards: all.map(this.toBoard).filter((b) => b.name.toLowerCase().includes(q)), more: false }
+  }
+
+  /** Accepts the short id from a board link as well as the full id. */
+  async getBoard(boardId: string): Promise<Board> {
+    return this.toBoard(await this.req<any>(`/boards/${encodeURIComponent(boardId)}`, 'GET', { fields: 'name' }))
   }
 
   private async columns(boardId: string, fresh = false): Promise<Column[]> {

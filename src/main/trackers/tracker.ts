@@ -1,9 +1,10 @@
-import type { Board, BoardData, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
+import type { Board, BoardData, BoardList, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
 
 /** One adapter per work tracker. Everything above this line is tracker-agnostic. */
 export interface Tracker {
   me(): Promise<User>
-  listBoards(): Promise<Board[]>
+  listBoards(query?: string): Promise<BoardList>
+  getBoard(boardId: string): Promise<Board>
   loadBoard(boardId: string): Promise<BoardData>
   myIssues(): Promise<Issue[]>
   getIssue(issueId: string, boardId?: string): Promise<IssueDetail>
