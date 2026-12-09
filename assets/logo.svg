@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Carbon-paper desk, one canary docket, one stamp. -->
+  <defs>
+    <mask id="perf">
+      <rect x="0" y="0" width="1024" height="1024" fill="#fff"/>
+      <g fill="#000">
+        <circle cx="322" cy="236" r="23"/><circle cx="398" cy="236" r="23"/><circle cx="474" cy="236" r="23"/>
+        <circle cx="550" cy="236" r="23"/><circle cx="626" cy="236" r="23"/><circle cx="702" cy="236" r="23"/>
+      </g>
+    </mask>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#14162B"/>
+  <rect x="106" y="106" width="812" height="812" rx="180" fill="none" stroke="#2E3261" stroke-width="12"/>
+  <g transform="rotate(-7 512 512)">
+    <rect x="304" y="250" width="440" height="560" rx="14" fill="#0C0D1E" opacity=".55"/>
+    <rect x="284" y="236" width="456" height="560" rx="14" fill="#F5D94E" mask="url(#perf)"/>
+    <rect x="344" y="360" width="336" height="40" rx="20" fill="#1B1C3F"/>
+    <rect x="344" y="444" width="224" height="40" rx="20" fill="#1B1C3F"/>
+  </g>
+  <g transform="rotate(-16 600 650)">
+    <rect x="452" y="560" width="296" height="180" rx="26" fill="#F5D94E" stroke="#3A36B8" stroke-width="30"/>
+    <path d="M532 652 l46 46 l92 -98" fill="none" stroke="#3A36B8" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

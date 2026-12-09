@@ -1,0 +1,101 @@
+name: CI
+
+# Runs on every pull request into develop or main, and again on the merge.
+# The three job names below are the required status checks on both branches.
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  branch-policy:
+    name: Branch policy
+    runs-on: ubuntu-latest
+    steps:
+      # On a push there is nothing to judge, but the job still has to report so
+      # that the commit carries every required check (the back-merge PR relies on it).
+      - name: Nothing to check on a push
+        if: github.event_name != 'pull_request'
+        run: echo "Push to $GITHUB_REF_NAME; branch policy applies to pull requests."
+
+      - name: Source branch is allowed into the target
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          case "$BASE" in
+            main)
+              allowed='^(release|hotfix)/.+$'
+              hint='Only release/* and hotfix/* branches merge into main. Open this against develop instead.' ;;
+            develop)
+              allowed='^((feature|bugfix|release|hotfix|dependabot)/.+|main)$'
+              hint='Name the branch feature/*, bugfix/*, release/* or hotfix/*.' ;;
+            *)
+              echo "No policy for $BASE."; exit 0 ;;
+          esac
+          if [[ "$HEAD" =~ $allowed ]]; then
+            echo "$HEAD -> $BASE is allowed."
+          else
+            echo "::error::$HEAD may not merge into $BASE. $hint"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        with:
+          fetch-depth: 0
+
+      - name: Version is new
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version is already released. Bump the version in package.json on this branch."
+            exit 1
+          fi
+          echo "v$version has not been released yet."
+
+  check:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  package:
+    name: Package for macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the app bundle
+        run: npm run dist
+      - name: The bundle exists and has its icon
+        run: |
+          app=$(find dist -maxdepth 2 -name 'Docket.app' | head -1)
+          test -n "$app" || { echo "::error::No Docket.app was produced."; exit 1; }
+          test -f "$app/Contents/Resources/icon.icns" || { echo "::error::The app icon is missing from the bundle."; exit 1; }
+          du -sh "$app"

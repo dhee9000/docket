@@ -37,6 +37,7 @@ interface State {
   setSettings(s: Settings): void
   go(view: View): void
   selectBoard(i: number): Promise<void>
+  openBoardLink(url: string): Promise<void>
   refresh(quiet?: boolean): Promise<void>
   loadMine(): Promise<void>
   select(id: string | null): void
@@ -90,6 +91,16 @@ export const useStore = create<State>((set, get) => {
       if (!s?.boards[i]) return
       set({ boardIdx: i, view: 'board', data: null, selectedId: null, open: null, detail: null, filter: '', overlay: null })
       await get().refresh()
+    },
+
+    async openBoardLink(url) {
+      try {
+        const known = get().settings?.boards.length ?? 0
+        const { settings, index } = await api.call('openBoardLink', url)
+        set({ settings })
+        if (settings.boards.length > known) get().toast(`Pinned ${settings.boards[index].name} to the sidebar.`)
+        await get().selectBoard(index)
+      } catch (e) { fail(e) }
     },
 
     async refresh(quiet) {

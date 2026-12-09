@@ -15,7 +15,13 @@ export function Sidebar() {
   )
   return (
     <aside className="sidebar">
-      <div className="brand">Docket</div>
+      <div className="brand">
+        <svg viewBox="0 0 32 32" aria-hidden>
+          <rect x="6" y="3" width="19" height="25" rx="2" fill="#F5D94E" transform="rotate(-7 16 16)" />
+          <g transform="rotate(-16 19 20)"><rect x="12.5" y="16" width="14" height="9" rx="2" fill="#F5D94E" stroke="#3A36B8" strokeWidth="2.4" /><path d="M16.6 20.6 l2 2 l4 -4.3" fill="none" stroke="#3A36B8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g>
+        </svg>
+        Docket
+      </div>
       <nav>
         {nav('mine', 'My work', 'g m')}
         {nav('catchup', 'Catch-up', 'g c', pending > 0 && <span className="count">{pending}</span>)}

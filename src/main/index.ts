@@ -1,13 +1,16 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeImage, Notification, screen, shell, Tray, Menu } from 'electron'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Api, Connection, NewConnection } from '@shared/types'
+import trayIcon from '../../resources/trayTemplate@2x.png?asset'
+import { hostOf, parseBoardLink } from '@shared/links'
+import type { Api, Board, Connection, NewConnection } from '@shared/types'
 import * as actions from './actions'
 import { complete } from './ai'
 import { applyProposal, polish, runCatchup } from './catchup'
 import { currentBranch, keysIn, readNotepad, writeNotepad } from './signals'
 import { getSecret, getSettings, save, setSecret } from './store'
 import { build, forget, remember, tracker } from './trackers'
+import { TrackerError } from './trackers/tracker'
 
 if (process.env.DOCKET_USERDATA) app.setPath('userData', process.env.DOCKET_USERDATA)
 
@@ -54,11 +57,15 @@ function createMain(): void {
 
 function createCapture(): void {
   capture = new BrowserWindow({
+    // A panel can float over full-screen apps without the app giving up its Dock icon.
+    type: 'panel',
     width: 680, height: 430, show: false, frame: false, transparent: true, resizable: false, alwaysOnTop: true,
     skipTaskbar: true, fullscreenable: false, hasShadow: false,
     webPreferences: { preload, sandbox: false, additionalArguments: ['--docket-view='] }
   })
-  capture.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  // Without skipTransformProcessType, Electron turns the whole app into a menu-bar-only agent: no Dock icon, no ⌘Tab.
+  capture.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  capture.setAlwaysOnTop(true, 'floating')
   load(capture, 'capture')
   capture.on('blur', () => { if (!process.env.DOCKET_SHOT) capture?.hide() })
   capture.on('close', (e) => { if (!quitting) { e.preventDefault(); capture?.hide() } })
@@ -107,7 +114,7 @@ function refreshTray(): void {
   if (f) {
     const m = Math.floor((Date.now() - f.startedAt) / 60_000)
     tray.setTitle(` ${f.issueKey} ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`)
-  } else tray.setTitle(' Docket')
+  } else tray.setTitle('')
   tray.setContextMenu(Menu.buildFromTemplate([
     ...(f ? [{ label: `${f.issueKey} ${f.title}`.slice(0, 60), enabled: false }, { label: 'Stop focus and log time', click: () => actions.stopFocus(true) }, { label: 'Stop without logging', click: () => actions.stopFocus(false) }, { type: 'separator' as const }] : []),
     { label: 'Capture', accelerator: getSettings().captureHotkey || undefined, click: toggleCapture },
@@ -157,6 +164,10 @@ async function tick(): Promise<void> {
 
 // ---- The API the windows call -----------------------------------------------
 
+const linkFits = (link: NonNullable<ReturnType<typeof parseBoardLink>>, c: Connection): boolean =>
+  c.provider === link.provider && (link.provider === 'trello' || hostOf(c.site) === link.host)
+const linkHome = (link: NonNullable<ReturnType<typeof parseBoardLink>>): string => (link.provider === 'trello' ? 'Trello' : link.host)
+
 const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K]> | Promise<ReturnType<Api[K]>> } = {
   getSettings: () => getSettings(),
 
@@ -199,7 +210,31 @@ const api: { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K
     return save()
   },
 
-  listBoards: (connectionId) => tracker(connectionId).listBoards(),
+  async listBoards(connectionId, query) {
+    const link = query ? parseBoardLink(query) : null
+    if (!link) return tracker(connectionId).listBoards(query?.trim() || undefined)
+    const conn = getSettings().connections.find((c) => c.id === connectionId)
+    if (!conn || !linkFits(link, conn)) throw new TrackerError(`That link is for ${linkHome(link)}, not this connection.`)
+    return { boards: [await tracker(connectionId).getBoard(link.boardId)], more: false }
+  },
+
+  async openBoardLink(url) {
+    const link = parseBoardLink(url)
+    if (!link) throw new TrackerError("That doesn't look like a link to a Jira or Trello board.")
+    const s = getSettings()
+    const conns = s.connections.filter((c) => linkFits(link, c))
+    if (!conns.length) throw new TrackerError(`That board is on ${linkHome(link)}, which isn't connected yet. Add it in Settings first.`)
+    let board: Board | undefined
+    let failure: unknown
+    for (const c of conns) {
+      try { board = await tracker(c.id).getBoard(link.boardId); break } catch (e) { failure = e }
+    }
+    if (!board) throw failure
+    const same = (b: Board) => b.id === board.id && b.connectionId === board.connectionId
+    if (!s.boards.some(same)) { s.boards.push(board); save() }
+    return { settings: getSettings(), index: getSettings().boards.findIndex(same) }
+  },
+
   setPinnedBoards(boards) { getSettings().boards = boards; return save() },
   loadBoard: (c, b) => actions.loadBoard(c, b),
   async myIssues() {
@@ -281,7 +316,11 @@ else {
     createMain()
     createCapture()
     if (!process.env.DOCKET_SHOT) {
-      tray = new Tray(nativeImage.createEmpty())
+      // The file is the @2x bitmap; declare its scale so macOS draws it at 18pt and tints it for light and dark menu bars.
+      const icon = nativeImage.createEmpty()
+      icon.addRepresentation({ scaleFactor: 2, buffer: readFileSync(trayIcon) })
+      icon.setTemplateImage(true)
+      tray = new Tray(icon)
       refreshTray()
       registerHotkey()
       setInterval(() => tick().catch(() => {}), 20_000)

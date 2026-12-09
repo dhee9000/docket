@@ -1,4 +1,4 @@
-import type { Board, BoardData, Category, Column, Comment, Connection, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
+import type { Board, BoardData, BoardList, Category, Column, Comment, Connection, Issue, IssueDetail, IssueDraft, User } from '@shared/types'
 import { formatMinutes, type Tracker } from './tracker'
 
 // An in-memory tracker so the app is usable before any credentials exist.
@@ -57,12 +57,16 @@ export class DemoTracker implements Tracker {
   private strip = ({ description, comments, logged, ...i }: (typeof this.issues)[number]): Issue => i
 
   async me() { return me }
-  async listBoards(): Promise<Board[]> {
-    return [{ id: 'platform', connectionId: this.conn.id, provider: 'demo', name: 'Platform', kind: 'scrum', projectKey: 'PLAT' }]
+  async getBoard(): Promise<Board> {
+    return { id: 'platform', connectionId: this.conn.id, provider: 'demo', name: 'Platform', kind: 'scrum', projectKey: 'PLAT' }
+  }
+  async listBoards(query = ''): Promise<BoardList> {
+    const b = await this.getBoard()
+    return { boards: b.name.toLowerCase().includes(query.toLowerCase()) ? [b] : [], more: false }
   }
   async loadBoard(): Promise<BoardData> {
     return {
-      board: (await this.listBoards())[0], columns, issues: this.issues.map(this.strip),
+      board: await this.getBoard(), columns, issues: this.issues.map(this.strip),
       sprint: { id: 's42', name: 'Sprint 42', endDate: new Date(Date.now() + 4 * 864e5).toISOString() },
       issueTypes: ['Story', 'Bug', 'Task'], me, canLogWork: true
     }
